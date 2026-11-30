@@ -93,21 +93,23 @@ nav a.on{color:var(--or2);box-shadow:inset 0 2px 0 var(--or)}
 <nav id="nav"></nav>
 <script>
 /* ============ RÉGLAGES ============ */
+const WB="https://pay.wave.com/m/M_ci_BsVtsF_0PH8q/c/ci/?amount=";
 const C={
  date:"2027-03-27T19:00:00", lieu:"À définir, région de La Mé",
  tel:"+2250564939858",
  emails:["navjboutique@gmail.com","navjboutique225@gmail.com","axnheritierbassaw@gmail.com"],
  admin:"1234",                                   // CHANGE CE CODE ORGANISATEUR
- wave:"https://pay.wave.com/m/M_ci_BsVtsF_0PH8q/c/ci/?amount=",
  voteGratuit:false,                              // true = 1 vote gratuit par jour
  firebase:{apiKey:"AIzaSyBsWJAFWPfh-V8mSuBMtbpEdfQ_ZevJDh8",authDomain:"la-me-award.firebaseapp.com",projectId:"la-me-award",storageBucket:"la-me-award.firebasestorage.app",messagingSenderId:"621421996889",appId:"1:621421996889:web:1a1f671df9e9bd0e9bfa48"},
+ liens:{},
  passes:[
   {id:"bronze",nom:"BRONZE",prix:3000,cls:"t-br",desc:"L'entrée à la cérémonie",av:["Entrée à la cérémonie","Place debout"]},
   {id:"argent",nom:"ARGENT",prix:5000,cls:"t-ag",desc:"Une place assise",av:["Entrée à la cérémonie","Place assise"]},
   {id:"or",nom:"OR",prix:10000,cls:"t-or",desc:"Placement privilégié",av:["Placement privilégié","Rafraîchissement offert","10 votes offerts"]},
   {id:"platine",nom:"PLATINE",prix:20000,cls:"t-pl",desc:"Le cercle des invités d'honneur",av:["Table VIP","Cocktail et mignardises offerts","Photo avec les artistes","30 votes offerts"]}],
  bonus:{bronze:0,argent:0,or:10,platine:30},
- packs:[{n:1,p:100},{n:5,p:450},{n:20,p:1600},{n:50,p:3500}],
+ /* VOTES : 1 vote = 200 FCFA */
+ packs:[{n:1,p:200},{n:5,p:1000},{n:10,p:2000},{n:25,p:5000},{n:50,p:10000}],
  /* PARTENAIRES : ne promets que ce que tu peux tenir */
  partenaires:[
   {id:"bronze",nom:"BRONZE",prix:25000,cls:"t-br",av:["Logo sur la page Partenaires","Remerciement sur nos réseaux"]},
@@ -131,6 +133,8 @@ const C={
  /* REPRÉSENTANTS : exemple  "Agou":{rep:"Nom Prénom",tel:"+2250700000000"} */
  reps:{}
 };
+/* LIENS WAVE BUSINESS (un par prix fixe) */
+[200,1000,2000,3000,5000,10000,20000,25000,50000,100000,250000].forEach(n=>C.liens[n]=WB+n);
 C.sp.forEach(x=>{if(!x.v.includes(x.s))x.v.unshift(x.s)});
 const allV=()=>[...new Set(C.sp.flatMap(x=>x.v))].sort((a,b)=>a.localeCompare(b,'fr'));
 /* ============ OUTILS ============ */
@@ -141,7 +145,12 @@ const url=u=>/^https?:\/\//i.test(u||'')?esc(u):'';
 const fmt=n=>Number(n).toLocaleString('fr-FR')+' FCFA';
 const uid=()=>Math.random().toString(36).slice(2,10);
 const wa=t=>`https://wa.me/${C.tel.replace(/\D/g,'')}?text=${encodeURIComponent(t)}`;
+const vt=n=>n+' vote'+(n>1?'s':'');
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),3400)}
+function partager(t){const u=location.href.split('#')[0];
+ if(navigator.share)navigator.share({title:'LA MÉ AWARD',text:t,url:u}).catch(()=>{});else window.open('https://wa.me/?text='+encodeURIComponent(t+' '+u),'_blank')}
+function shareSite(){partager('LA MÉ AWARD : honorons la culture Akyé ! Vote pour ton artiste.')}
+function share(i){const a=S.artists.find(x=>x.id==i);partager(`Vote pour ${a.nom} (${a.village}) à LA MÉ AWARD !`)}
 function readImg(f,mx,t){return new Promise(r=>{if(!f)return r('');const i=new Image(),u=URL.createObjectURL(f);
  i.onload=()=>{const k=Math.min(1,mx/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);r(t=='png'?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.7))};
  i.onerror=()=>r('');i.src=u})}
@@ -173,31 +182,34 @@ function dots(id){const t=$('#'+id),d=$('#d-'+id);if(!t||!d)return;const n=t.chi
 function tick(){const e=$('#cd');if(!e)return;let s=Math.max(0,Math.floor((new Date(C.date)-new Date())/1e3));
  e.innerHTML=[[86400,'Jours'],[3600,'Heures'],[60,'Min'],[1,'Sec']].map(([k,l])=>{const v=Math.floor(s/k);s%=k;return `<div><b>${String(v).padStart(2,'0')}</b><small>${l}</small></div>`}).join('')}
 setInterval(tick,1000);
-/* paiement (Wave ou MTN Money) */
+/* paiement : Wave (lien du montant) ou MTN Money */
 function payHtml(mtn){return `<div class="box"><h3>Paiement</h3>${mtn?'<select id="mo" onchange="moy(CUR.amt())"><option>Wave</option><option>MTN Money</option></select>':''}<div id="mi"></div><input id="rf" placeholder="ID de transaction (reçu par SMS)"><p class="mu">Ton achat est activé après vérification du paiement par les organisateurs.</p></div>`}
-function moy(m){const e=$('#mi');if(!e)return;if(!m){e.innerHTML='<p class="mu">Choisis un montant.</p>';return}
+function moy(m){const e=$('#mi');if(!e)return;
+ if(!m){e.innerHTML='<p class="mu">Choisis un montant.</p>';return}
  const w=!$('#mo')||$('#mo').value=='Wave';
- e.innerHTML=w?`<p><b>1.</b> Paie avec Wave :</p><a class="btn" target="_blank" rel="noopener" href="${C.wave+m}">Payer ${fmt(m)} avec Wave</a><p><b>2.</b> Entre l'ID de transaction du reçu :</p>`
- :`<p><b>1.</b> Envoie ${fmt(m)} par MTN Money au numéro :</p><p class="lab" style="font-size:20px;color:var(--or2)">${C.tel}</p><p><b>2.</b> Entre l'ID de transaction du SMS :</p>`}
+ if(w){const l=C.liens[m];
+  e.innerHTML=l?`<p><b>1.</b> Paie avec Wave :</p><a class="btn" target="_blank" rel="noopener" href="${l}">Payer ${fmt(m)} avec Wave</a><p><b>2.</b> Entre l'ID de transaction du reçu :</p>`
+  :`<p>Le lien Wave de ${fmt(m)} n'est pas encore disponible. Écris-nous sur WhatsApp pour payer.</p><a class="btn o" target="_blank" rel="noopener" href="${wa('Bonjour, je veux payer '+m+' FCFA')}">Écrire sur WhatsApp</a>`}
+ else e.innerHTML=`<p><b>1.</b> Envoie ${fmt(m)} par MTN Money au numéro :</p><p class="lab" style="font-size:20px;color:var(--or2)">${C.tel}</p><p><b>2.</b> Entre l'ID de transaction du SMS :</p>`}
 const V={};
 V.home=()=>{const top=S.artists.filter(a=>a.statut=='ok').sort((a,b)=>(b.premium?1:0)-(a.premium?1:0)||(b.votes||0)-(a.votes||0)).slice(0,8),pa=[...S.partners].sort((a,b)=>b.montant-a.montant);
  return `<section class="hero"><div class="yr">${new Date(C.date).getFullYear()}</div><p class="lab" style="position:relative;color:var(--mu);font-size:12px">Cérémonie des talents Akyé</p><h1>LA MÉ<br>AWARD</h1><div id="cd"></div><p class="lab" style="font-size:12px;color:var(--mu)">${esc(C.lieu)}</p>
- <div style="margin-top:16px"><button class="btn" onclick="go('artists')">Voter</button><button class="btn o" onclick="go('pass')">Mon pass</button><button class="btn o" onclick="go('results')">Résultats</button></div></section>
+ <div style="margin-top:16px"><button class="btn" onclick="go('artists')">Voter</button><button class="btn o" onclick="go('pass')">Mon pass</button><button class="btn o" onclick="go('results')">Résultats</button><button class="btn o" onclick="shareSite()">Partager</button></div></section>
  <h2 class="pad">Achète ton pass</h2>${tickets()}
  <h2 class="pad" style="margin-top:22px">Talents en vedette</h2>
  ${top.length?`<div class="car"><button class="ar l" onclick="sl('fv',-1)">‹</button><div class="trk" id="fv" onscroll="dots('fv')">${top.map(card).join('')}</div><button class="ar r" onclick="sl('fv',1)">›</button></div><div class="dots" id="d-fv"></div>`:'<div class="box mu">Les premiers artistes seront publiés bientôt.</div>'}
  <h2 class="pad" style="margin-top:22px">Nos partenaires</h2>
  ${pa.length?`<div class="car"><button class="ar l" onclick="sl('pt',-1)">‹</button><div class="trk" id="pt" onscroll="dots('pt')">${pa.map(p=>`<div class="logo-c"><img src="${esc(p.logo)}" alt="${esc(p.societe)}"></div>`).join('')}</div><button class="ar r" onclick="sl('pt',1)">›</button></div><div class="dots" id="d-pt"></div>`:'<div class="box"><p class="mu">Ta marque peut être ici.</p><button class="btn" onclick="go(\'partners\')">Devenir partenaire</button></div>'}
- <div class="box"><h3>Comment voter</h3><p>1. Crée ton espace votant avec ton e-mail et un code à 4 chiffres.</p><p>2. Achète un pack de votes avec Wave.</p><p>3. Les organisateurs confirment ton paiement, puis tes votes sont activés.</p><button class="btn" onclick="go('packs')">Voir les packs de votes</button></div>
+ <div class="box"><h3>Comment voter</h3><p>1. Crée ton espace votant avec ton e-mail et un code à 4 chiffres.</p><p>2. Achète des votes avec Wave : 1 vote = 200 FCFA.</p><p>3. Les organisateurs confirment ton paiement, puis tes votes sont activés.</p><button class="btn" onclick="go('packs')">Acheter des votes</button></div>
  <div class="box"><h3>Tu es artiste ?</h3><p class="mu">Présente-toi toi-même ou propose un artiste de ton village. Les organisateurs vérifient chaque candidature.</p><button class="btn" onclick="go('apply')">Candidater</button><button class="btn o" onclick="go('apply','prop')">Proposer un artiste</button><button class="btn o" onclick="go('villages')">Les villages</button></div>
- <div class="box"><h3>Soutenir le mouvement</h3><p class="mu">Honorer la culture Akyé, c'est l'affaire de tous.</p><button class="btn" onclick="go('support')">Devenir partenaire ou parrain</button></div>
+ <div class="box"><h3>Soutenir le mouvement</h3><p class="mu">Honorer la culture Akyé, c'est l'affaire de tous.</p><button class="btn" onclick="go('support')">Devenir partenaire ou parrain</button><button class="btn o" onclick="shareSite()">Partager le site</button></div>
  <div class="box"><h3>Contact</h3><p><a class="btn o" href="tel:${C.tel}">Appeler</a><a class="btn o" target="_blank" rel="noopener" href="${wa('Bonjour')}">WhatsApp</a></p>${C.emails.map(e=>`<p class="mu">${esc(e)}</p>`).join('')}<p class="mu" onclick="go('admin')" style="margin-top:14px">Espace organisateur</p></div>`};
 
 V.artists=()=>`<div class="pad" style="margin-top:16px"><h2>Les artistes</h2>
  <input id="q" placeholder="Rechercher un artiste" oninput="list()">
  <select id="fsp" onchange="list()"><option value="">Toutes les sous-préfectures</option>${C.sp.map(x=>`<option>${esc(x.s)}</option>`).join('')}</select>
  <select id="fcat" onchange="list()"><option value="">Toutes les catégories</option>${C.cats.map(v=>`<option>${esc(v)}</option>`).join('')}</select>
- <button class="btn o" onclick="go('results')">Voir les résultats</button></div>
+ <button class="btn o" onclick="go('results')">Voir les résultats</button><button class="btn o" onclick="shareSite()">Partager</button></div>
  <div class="grid" id="lst" style="margin-top:10px"></div>`;
 function list(){const e=$('#lst');if(!e)return;const q=g('q').toLowerCase(),fs_=g('fsp'),fc=g('fcat');
  const r=S.artists.filter(a=>a.statut=='ok'&&(!q||a.nom.toLowerCase().includes(q))&&(!fs_||a.sp==fs_)&&(!fc||a.cat==fc)).sort((a,b)=>(b.premium?1:0)-(a.premium?1:0));
@@ -212,14 +224,12 @@ V.artist=i=>{const a=S.artists.find(x=>x.id==i);if(!a)return'';
  ${(a.tiktok||a.facebook||a.instagram||a.youtube)?`<div class="box"><h3>Ses plateformes</h3>${B(a.tiktok,'TikTok')}${B(a.facebook,'Facebook')}${B(a.instagram,'Instagram')}${B(a.youtube,'YouTube')}</div>`:''}
  ${(a.videos||[]).length?`<div class="box"><h3>Ses vidéos</h3>${a.videos.map((v,k)=>url(v)?`<a class="btn o" target="_blank" rel="noopener" href="${url(v)}">Vidéo ${k+1}</a>`:'').join('')}</div>`:''}
  ${n?`<div class="box"><h3>Contacter l'artiste</h3><a class="btn" href="tel:+${n}">Appeler</a><a class="btn o" target="_blank" rel="noopener" href="https://wa.me/${n}">WhatsApp</a></div>`:''}`};
-function share(i){const a=S.artists.find(x=>x.id==i),t=`Vote pour ${a.nom} (${a.village}) à LA MÉ AWARD !`;
- if(navigator.share)navigator.share({title:'LA MÉ AWARD',text:t,url:location.href});else prompt('Copie et partage :',t+' '+location.href)}
 async function vote(id){
  if(!S.user){toast('Crée ton espace pour voter');return go('space')}
  const u=await API.getUser(S.user.email)||S.user,j=new Date().toDateString();
  if(C.voteGratuit&&u.free!=j)u.free=j;
  else if((u.credits||0)>0)u.credits--;
- else{S.user=u;if(confirm("Tu n'as plus de votes. Acheter un pack avec Wave ?"))go('packs');return}
+ else{S.user=u;if(confirm("Tu n'as plus de votes. En acheter avec Wave ?"))go('packs');return}
  await API.putUser({email:u.email,credits:u.credits,free:u.free||''});S.user=u;
  await fs.collection('artists').doc(id).update({votes:FV.increment(1)});
  const a=S.artists.find(x=>x.id==id);if(a)a.votes=(a.votes||0)+1;toast('Vote enregistré');render()}
@@ -228,11 +238,11 @@ V.pass=()=>{const d=new Date(C.date);return `<section class="hero" style="paddin
  <h1 style="font-size:34px;margin-top:8px">${esc(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</h1>
  <p class="lab" style="color:var(--or2);font-size:13px">${esc(d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))} · ${esc(C.lieu)}</p>
  <p class="lab" style="color:var(--mu);font-size:11px;margin-top:8px">Billet nominatif · QR code · Usage unique</p></section>${tickets()}
- <div class="box"><p class="mu">Le paiement des billets et des votes se fait uniquement avec Wave.</p></div>`};
-V.packs=()=>`<div class="pad" style="margin-top:16px"><h2>Packs de votes</h2><p class="mu">Paiement uniquement avec Wave.</p></div>`+C.packs.map(p=>`<div class="box row"><div><h3>${p.n} vote${p.n>1?'s':''}</h3><p class="mu">${fmt(p.p)}</p></div><button class="btn" onclick="go('pay',{type:'votes',n:${p.n}})">Payer</button></div>`).join('');
+ <div class="box"><p class="mu">Le paiement des billets et des votes se fait uniquement avec Wave.</p><button class="btn o" onclick="shareSite()">Partager</button></div>`};
+V.packs=()=>`<div class="pad" style="margin-top:16px"><h2>Acheter des votes</h2><p class="mu">1 vote = 200 FCFA. Paiement uniquement avec Wave.</p></div>`+C.packs.map(p=>`<div class="box row"><div><h3>${vt(p.n)}</h3><p class="mu">${fmt(p.p)}</p></div><button class="btn" onclick="go('pay',{type:'votes',n:${p.n}})">Payer</button></div>`).join('');
 
 V.pay=o=>{if(!S.user){toast('Crée ton espace pour acheter');setTimeout(()=>go('space'),0);return''}
- const p=o.type=='pass'?C.passes.find(x=>x.id==o.id):C.packs.find(x=>x.n==o.n),m=o.type=='pass'?p.prix:p.p,l=o.type=='pass'?'Pass '+p.nom:o.n+' vote'+(o.n>1?'s':'');
+ const p=o.type=='pass'?C.passes.find(x=>x.id==o.id):C.packs.find(x=>x.n==o.n),m=o.type=='pass'?p.prix:p.p,l=o.type=='pass'?'Pass '+p.nom:vt(o.n);
  CUR={t:o.type,i:o.id||o.n,m,l,amt:()=>m};POST=()=>moy(m);
  return `<div class="pad" style="margin-top:16px"><h2>Paiement Wave</h2></div>
  <div class="box"><h3>${esc(l)}</h3><p class="lab" style="font-size:22px;color:var(--or2)">${fmt(m)}</p></div>
@@ -281,14 +291,15 @@ async function apply(){const vil=g('vsel')=='__o'?g('vo'):g('vsel');if(!g('n')||
 V.villages=()=>`<div class="pad" style="margin-top:16px"><h2>Les villages Akyé</h2><p class="mu">Chaque village a un représentant officiel.</p></div>`+C.sp.map(x=>`<div class="box"><p class="lab" style="color:var(--mu);font-size:11px">Département d'${esc(x.d)}</p><h3>${esc(x.s)}</h3>${x.v.map(v=>{const r=C.reps[v]||{};const n=S.artists.filter(a=>a.statut=='ok'&&a.village==v).length;return `<p style="border-top:1px solid #1d3b2f;padding-top:6px"><b>${esc(v)}</b> <span class="mu">· ${n} artiste${n>1?'s':''}</span><br><span class="mu">Représentant : ${esc(r.rep||'À désigner')}</span> ${r.tel?`<a class="chip" href="tel:${esc(r.tel)}">Appeler</a>`:''}</p>`}).join('')}</div>`).join('');
 V.results=()=>{const ok=S.artists.filter(a=>a.statut=='ok'),vil={};ok.forEach(a=>vil[a.village]=(vil[a.village]||0)+(a.votes||0));
  const vs=Object.entries(vil).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...vs.map(x=>x[1]));
- return `<div class="pad" style="margin-top:16px"><h2>Classement des villages</h2></div>`+(vs.map(([k,v],i)=>`<div class="box"><div class="row"><b>${i+1}. ${esc(k)}</b><span>${v} votes</span></div><div class="bar"><i style="width:${v/mx*100}%"></i></div></div>`).join('')||'<div class="box mu">Pas encore de votes.</div>')+
+ return `<div class="pad" style="margin-top:16px"><h2>Classement des villages</h2><button class="btn o" onclick="shareSite()">Partager</button></div>`+(vs.map(([k,v],i)=>`<div class="box"><div class="row"><b>${i+1}. ${esc(k)}</b><span>${v} votes</span></div><div class="bar"><i style="width:${v/mx*100}%"></i></div></div>`).join('')||'<div class="box mu">Pas encore de votes.</div>')+
  C.cats.map(c=>{const r=ok.filter(a=>a.cat==c).sort((a,b)=>(b.votes||0)-(a.votes||0));return r.length?`<div class="pad" style="margin-top:18px"><h2>${esc(c)}</h2></div>`+r.map((a,i)=>`<div class="box row" onclick="go('artist','${a.id}')"><span><b>${i+1}.</b> ${esc(a.nom)}<br><span class="mu">${esc(a.village)}</span></span><b>${a.votes||0}</b></div>`).join(''):''}).join('')};
 
 /* ============ SOUTENIR : partenaires, parrains, premium ============ */
 V.support=()=>`<div class="pad" style="margin-top:16px"><h2>Soutenir LA MÉ AWARD</h2><p class="mu">Honorer la culture Akyé, c'est l'affaire de tous.</p></div>
  <div class="box"><h3>Partenaires</h3><p class="mu">Associe l'image de ton entreprise à la cérémonie.</p><button class="btn" onclick="go('partners')">Voir les offres</button></div>
- <div class="box"><h3>Parrains et donateurs</h3><p class="mu">Soutiens le mouvement avec le montant de ton choix.</p><button class="btn" onclick="go('dons')">Devenir parrain</button></div>
- <div class="box"><h3>Profil artiste premium</h3><p class="mu">Badge « Vérifié » et mise en avant de ton profil : ${fmt(C.premiumPrix)}.</p><button class="btn" onclick="go('premium')">Passer en premium</button></div>`;
+ <div class="box"><h3>Parrains et donateurs</h3><p class="mu">Soutiens le mouvement avec le montant de ton choix parmi nos paliers.</p><button class="btn" onclick="go('dons')">Devenir parrain</button></div>
+ <div class="box"><h3>Profil artiste premium</h3><p class="mu">Badge « Vérifié » et mise en avant de ton profil : ${fmt(C.premiumPrix)}.</p><button class="btn" onclick="go('premium')">Passer en premium</button></div>
+ <div class="box"><button class="btn o" onclick="shareSite()">Partager le site</button></div>`;
 V.partners=()=>{const pa=[...S.partners].sort((a,b)=>b.montant-a.montant);
  return `<div class="pad" style="margin-top:16px"><h2>Devenir partenaire</h2></div>
  <div class="trk" id="pc">${C.partenaires.map(t=>`<div class="tk ${t.cls}"><div class="tk-h"><span>Partenaire</span><span>LA MÉ AWARD</span></div><h3>${t.nom}</h3><div class="tk-p">${t.prix.toLocaleString('fr-FR')}<small>FCFA</small></div><div class="sep"></div><ul>${t.av.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="btn" onclick="go('pform','${t.id}')">Choisir</button></div>`).join('')}</div>
@@ -313,19 +324,18 @@ V.dons=()=>{CUR={amt:()=>damt()};POST=()=>dchg();
  return `<div class="pad" style="margin-top:16px"><h2>Parrains et donateurs</h2><p class="mu">Ton soutien aide à organiser la cérémonie et à honorer la culture Akyé.</p></div>
  <div class="box"><h3>Tes informations</h3><div class="two"><input id="dn" placeholder="Nom *"><input id="dp" placeholder="Prénom *"></div>
  <input id="df" placeholder="Fonction"><input id="dt" type="tel" placeholder="Numéro de téléphone *"><input id="de" type="email" placeholder="E-mail"><input id="da" placeholder="Adresse *">
- <span class="lbl">Montant du soutien</span><select id="dm" onchange="dchg()">${C.dons.map((x,i)=>`<option value="${x}"${i==2?' selected':''}>${fmt(x)}</option>`).join('')}<option value="x">Autre montant</option></select>
- <input id="dx" type="number" placeholder="Montant en FCFA (minimum 500)" style="display:none" oninput="dchg()">
+ <span class="lbl">Montant du soutien</span><select id="dm" onchange="dchg()">${C.dons.map(x=>`<option value="${x}"${x==5000?' selected':''}>${fmt(x)}</option>`).join('')}</select>
  <select id="dv"><option value="">Parrainer un village (facultatif)</option>${allV().map(v=>`<option>${esc(v)}</option>`).join('')}</select>
  <textarea id="dmsg" rows="2" placeholder="Un message (facultatif)"></textarea>
  <label class="lbl"><input type="checkbox" id="dc" style="width:auto"> J'accepte que mon nom apparaisse sur le mur des parrains</label></div>
  ${payHtml(true)}<div class="pad"><button class="btn" onclick="sendD()">Envoyer mon soutien</button></div>
  <div class="pad"><h2 style="margin-top:18px">Mur des parrains</h2></div>
  ${w.length?`<div class="box">${w.map(d=>`<span class="chip">${esc(d.prenom)} ${esc((d.nom||'')[0]||'')}.${d.village?' · '+esc(d.village):''}</span>`).join('')}</div>`:'<div class="box mu">Sois le premier parrain.</div>'}`};
-const damt=()=>g('dm')=='x'?Number(g('dx'))||0:Number(g('dm'));
-function dchg(){$('#dx').style.display=g('dm')=='x'?'block':'none';moy(damt())}
+const damt=()=>Number(g('dm'))||0;
+function dchg(){moy(damt())}
 async function sendD(){const m=damt();
  if(!['dn','dp','dt','da'].every(k=>g(k)))return toast('Remplis tous les champs avec une étoile');
- if(m<500)return toast('Montant minimum : 500 FCFA');if(g('rf').length<6)return toast("Entre l'ID de transaction");
+ if(g('rf').length<6)return toast("Entre l'ID de transaction");
  if(await API.refUsed(g('rf')))return toast('Cet ID de transaction a déjà été utilisé');
  await API.add('dons',{nom:g('dn'),prenom:g('dp'),fonction:g('df'),tel:g('dt'),email:g('de'),adresse:g('da'),montant:m,village:g('dv'),message:g('dmsg'),affiche:$('#dc').checked,moyen:g('mo')||'Wave',ref:g('rf'),statut:'attente',ts:Date.now()});
  toast('Merci pour ton soutien ! Vérification en cours.');go('support')}
