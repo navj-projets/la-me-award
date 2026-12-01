@@ -15,6 +15,7 @@ h2{font-size:28px;color:var(--or2);line-height:1.15;margin-bottom:8px}
 h3{font-size:22px;color:var(--or2)}
 .mu{color:var(--mu);font-size:14px}
 .pad{padding:0 16px}
+a.lk{color:var(--or2);text-decoration:underline;cursor:pointer}
 #top{background:var(--or);color:#1a1405;text-align:center;font-size:11px;font-weight:600;padding:7px 8px}
 header{display:flex;align-items:center;gap:6px;padding:10px 12px;background:var(--cd);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:20}
 .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:20px;color:var(--or2);line-height:1;cursor:pointer;flex:1}
@@ -146,18 +147,25 @@ const fmt=n=>Number(n).toLocaleString('fr-FR')+' FCFA';
 const uid=()=>Math.random().toString(36).slice(2,10);
 const wa=t=>`https://wa.me/${C.tel.replace(/\D/g,'')}?text=${encodeURIComponent(t)}`;
 const vt=n=>n+' vote'+(n>1?'s':'');
+const mail=e=>/^\S+@\S+\.\S+$/.test(e);
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),3400)}
-function partager(t){const u=location.href.split('#')[0];
+function partager(t,h){const u=location.href.split('#')[0]+(h?'#'+h:'');
  if(navigator.share)navigator.share({title:'LA MÉ AWARD',text:t,url:u}).catch(()=>{});else window.open('https://wa.me/?text='+encodeURIComponent(t+' '+u),'_blank')}
 function shareSite(){partager('LA MÉ AWARD : honorons la culture Akyé ! Vote pour ton artiste.')}
-function share(i){const a=S.artists.find(x=>x.id==i);partager(`Vote pour ${a.nom} (${a.village}) à LA MÉ AWARD !`)}
+function share(i){const a=S.artists.find(x=>x.id==i);if(a)partager(`Vote pour ${a.nom} (${a.village}) à LA MÉ AWARD !`,'a-'+i)}
+function guideShare(){partager("Comment payer sur LA MÉ AWARD : 1) choisis ton achat, 2) paie avec Wave (ou MTN Money pour les dons et partenariats), 3) copie l'ID de transaction du reçu, 4) colle-le sur le site et envoie. Ton achat est activé après vérification.",'aide')}
 function readImg(f,mx,t){return new Promise(r=>{if(!f)return r('');const i=new Image(),u=URL.createObjectURL(f);
  i.onload=()=>{const k=Math.min(1,mx/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);r(t=='png'?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.7))};
  i.onerror=()=>r('');i.src=u})}
+/* liens des réseaux sociaux : on vérifie que c'est bien une page du bon réseau */
+const NET={tiktok:/(^|\.)tiktok\.com$/,facebook:/(^|\.)(facebook\.com|fb\.com|fb\.watch)$/,instagram:/(^|\.)instagram\.com$/,youtube:/(^|\.)(youtube\.com|youtu\.be)$/};
+function okLink(n,u){if(!u)return true;try{return /^https?:/.test(u)&&NET[n].test(new URL(u).hostname.replace(/^www\./,''))}catch(e){return false}}
+function checkLinks(){for(const[n,id,t]of[['tiktok','tk','TikTok'],['facebook','fb','Facebook'],['instagram','ig','Instagram'],['youtube','yt','YouTube']]){if(!okLink(n,g(id))){toast('Lien '+t+' invalide : colle le lien de ta page '+t);return false}}return true}
+const pct=a=>{const k=[a.photo,a.bio,a.tel,a.tiktok,a.facebook,a.instagram,a.youtube,(a.videos||[]).length>0];return Math.round(k.filter(Boolean).length/k.length*100)};
 /* ============ BASE DE DONNÉES (Firebase) ============ */
 let fs=null,FV=null,OK=false,LAST=0;
 try{firebase.initializeApp(C.firebase);fs=firebase.firestore();FV=firebase.firestore.FieldValue;OK=true}catch(e){}
-const S={artists:[],partners:[],dons:[],user:null};
+const S={artists:[],partners:[],dons:[],user:null,artist:null};
 let view='home',arg=null,adminOk=false,CUR={},POST=null;
 const API={
  async load(force){if(!OK)return;if(!force&&Date.now()-LAST<90000)return;
@@ -165,6 +173,7 @@ const API={
    const m=s=>s.docs.map(x=>({...x.data(),id:x.id}));S.artists=m(a);S.partners=m(p);S.dons=m(d);LAST=Date.now()}
   catch(e){toast('Connexion impossible. Vérifie ton internet.')}},
  async add(c,o){return(await fs.collection(c).add(o)).id},
+ async get(c,id){const d=await fs.collection(c).doc(id).get();return d.exists?{...d.data(),id:d.id}:null},
  async upd(c,id,p){await fs.collection(c).doc(id).update(p)},
  async del(c,id){await fs.collection(c).doc(id).delete()},
  async q(c,k,v){const s=await fs.collection(c).where(k,'==',v).get();return s.docs.map(d=>({...d.data(),id:d.id}))},
@@ -183,7 +192,7 @@ function tick(){const e=$('#cd');if(!e)return;let s=Math.max(0,Math.floor((new D
  e.innerHTML=[[86400,'Jours'],[3600,'Heures'],[60,'Min'],[1,'Sec']].map(([k,l])=>{const v=Math.floor(s/k);s%=k;return `<div><b>${String(v).padStart(2,'0')}</b><small>${l}</small></div>`}).join('')}
 setInterval(tick,1000);
 /* paiement : Wave (lien du montant) ou MTN Money */
-function payHtml(mtn){return `<div class="box"><h3>Paiement</h3>${mtn?'<select id="mo" onchange="moy(CUR.amt())"><option>Wave</option><option>MTN Money</option></select>':''}<div id="mi"></div><input id="rf" placeholder="ID de transaction (reçu par SMS)"><p class="mu">Ton achat est activé après vérification du paiement par les organisateurs.</p></div>`}
+function payHtml(mtn){return `<div class="box"><h3>Paiement</h3>${mtn?'<select id="mo" onchange="moy(CUR.amt())"><option>Wave</option><option>MTN Money</option></select>':''}<div id="mi"></div><input id="rf" placeholder="ID de transaction (reçu par SMS)"><p class="mu"><a class="lk" onclick="go('aide')">Où trouver mon ID de transaction ?</a></p><p class="mu">Ton achat est activé après vérification du paiement par les organisateurs.</p></div>`}
 function moy(m){const e=$('#mi');if(!e)return;
  if(!m){e.innerHTML='<p class="mu">Choisis un montant.</p>';return}
  const w=!$('#mo')||$('#mo').value=='Wave';
@@ -200,8 +209,8 @@ V.home=()=>{const top=S.artists.filter(a=>a.statut=='ok').sort((a,b)=>(b.premium
  ${top.length?`<div class="car"><button class="ar l" onclick="sl('fv',-1)">‹</button><div class="trk" id="fv" onscroll="dots('fv')">${top.map(card).join('')}</div><button class="ar r" onclick="sl('fv',1)">›</button></div><div class="dots" id="d-fv"></div>`:'<div class="box mu">Les premiers artistes seront publiés bientôt.</div>'}
  <h2 class="pad" style="margin-top:22px">Nos partenaires</h2>
  ${pa.length?`<div class="car"><button class="ar l" onclick="sl('pt',-1)">‹</button><div class="trk" id="pt" onscroll="dots('pt')">${pa.map(p=>`<div class="logo-c"><img src="${esc(p.logo)}" alt="${esc(p.societe)}"></div>`).join('')}</div><button class="ar r" onclick="sl('pt',1)">›</button></div><div class="dots" id="d-pt"></div>`:'<div class="box"><p class="mu">Ta marque peut être ici.</p><button class="btn" onclick="go(\'partners\')">Devenir partenaire</button></div>'}
- <div class="box"><h3>Comment voter</h3><p>1. Crée ton espace votant avec ton e-mail et un code à 4 chiffres.</p><p>2. Achète des votes avec Wave : 1 vote = 200 FCFA.</p><p>3. Les organisateurs confirment ton paiement, puis tes votes sont activés.</p><button class="btn" onclick="go('packs')">Acheter des votes</button></div>
- <div class="box"><h3>Tu es artiste ?</h3><p class="mu">Présente-toi toi-même ou propose un artiste de ton village. Les organisateurs vérifient chaque candidature.</p><button class="btn" onclick="go('apply')">Candidater</button><button class="btn o" onclick="go('apply','prop')">Proposer un artiste</button><button class="btn o" onclick="go('villages')">Les villages</button></div>
+ <div class="box"><h3>Comment voter</h3><p>1. Crée ton espace votant avec ton e-mail et un code à 4 chiffres.</p><p>2. Achète des votes avec Wave : 1 vote = 200 FCFA.</p><p>3. Les organisateurs confirment ton paiement, puis tes votes sont activés.</p><button class="btn" onclick="go('packs')">Acheter des votes</button><button class="btn o" onclick="go('aide')">Aide au paiement</button></div>
+ <div class="box"><h3>Tu es artiste ?</h3><p class="mu">Présente-toi toi-même ou propose un artiste de ton village. Gère ton profil et tes pages depuis ton espace artiste.</p><button class="btn" onclick="go('apply')">Candidater</button><button class="btn o" onclick="go('artspace')">Espace artiste</button><button class="btn o" onclick="go('apply','prop')">Proposer un artiste</button><button class="btn o" onclick="go('villages')">Les villages</button></div>
  <div class="box"><h3>Soutenir le mouvement</h3><p class="mu">Honorer la culture Akyé, c'est l'affaire de tous.</p><button class="btn" onclick="go('support')">Devenir partenaire ou parrain</button><button class="btn o" onclick="shareSite()">Partager le site</button></div>
  <div class="box"><h3>Contact</h3><p><a class="btn o" href="tel:${C.tel}">Appeler</a><a class="btn o" target="_blank" rel="noopener" href="${wa('Bonjour')}">WhatsApp</a></p>${C.emails.map(e=>`<p class="mu">${esc(e)}</p>`).join('')}<p class="mu" onclick="go('admin')" style="margin-top:14px">Espace organisateur</p></div>`};
 
@@ -215,7 +224,7 @@ function list(){const e=$('#lst');if(!e)return;const q=g('q').toLowerCase(),fs_=
  const r=S.artists.filter(a=>a.statut=='ok'&&(!q||a.nom.toLowerCase().includes(q))&&(!fs_||a.sp==fs_)&&(!fc||a.cat==fc)).sort((a,b)=>(b.premium?1:0)-(a.premium?1:0));
  e.innerHTML=r.length?r.map(card).join(''):'<p class="mu" style="grid-column:1/-1">Aucun artiste pour cette recherche.</p>'}
 
-V.artist=i=>{const a=S.artists.find(x=>x.id==i);if(!a)return'';
+V.artist=i=>{const a=S.artists.find(x=>x.id==i);if(!a)return '<div class="box" style="margin-top:20px"><p>Artiste introuvable.</p><button class="btn" onclick="go(\'artists\')">Voir les artistes</button></div>';
  const B=(u,t)=>url(u)?`<a class="btn o" target="_blank" rel="noopener" href="${url(u)}">${t}</a>`:'';const n=String(a.tel||'').replace(/\D/g,'');
  return `<div class="pad" style="margin-top:12px"><button class="btn o" onclick="go('artists')">Retour</button></div>
  <div class="box" style="text-align:center"><div style="max-width:240px;margin:auto">${ph(a)}</div><h2 style="margin-top:12px">${esc(a.nom)}</h2><p class="mu">${esc(a.village)} · ${esc(a.sp||'')} · ${esc(a.cat)}</p>${a.premium?'<p class="star lab">★ Artiste vérifié</p>':''}<p class="lab" style="color:var(--or2)">${a.votes||0} votes</p>
@@ -238,7 +247,7 @@ V.pass=()=>{const d=new Date(C.date);return `<section class="hero" style="paddin
  <h1 style="font-size:34px;margin-top:8px">${esc(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</h1>
  <p class="lab" style="color:var(--or2);font-size:13px">${esc(d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))} · ${esc(C.lieu)}</p>
  <p class="lab" style="color:var(--mu);font-size:11px;margin-top:8px">Billet nominatif · QR code · Usage unique</p></section>${tickets()}
- <div class="box"><p class="mu">Le paiement des billets et des votes se fait uniquement avec Wave.</p><button class="btn o" onclick="shareSite()">Partager</button></div>`};
+ <div class="box"><p class="mu">Le paiement des billets et des votes se fait uniquement avec Wave.</p><button class="btn o" onclick="shareSite()">Partager</button><button class="btn o" onclick="go('aide')">Aide au paiement</button></div>`};
 V.packs=()=>`<div class="pad" style="margin-top:16px"><h2>Acheter des votes</h2><p class="mu">1 vote = 200 FCFA. Paiement uniquement avec Wave.</p></div>`+C.packs.map(p=>`<div class="box row"><div><h3>${vt(p.n)}</h3><p class="mu">${fmt(p.p)}</p></div><button class="btn" onclick="go('pay',{type:'votes',n:${p.n}})">Payer</button></div>`).join('');
 
 V.pay=o=>{if(!S.user){toast('Crée ton espace pour acheter');setTimeout(()=>go('space'),0);return''}
@@ -256,37 +265,84 @@ async function order(){const rf=g('rf'),nm=g('nm');
  await API.add('orders',{email:S.user.email,type:CUR.t,item:String(CUR.i),montant:CUR.m,label:CUR.l,nom:nm,moyen:'Wave',ref:rf,statut:'attente',code:'',used:false,ts:Date.now()});
  toast('Paiement envoyé. Vérification en cours.');go('space')}
 
+/* ============ AIDE AU PAIEMENT ============ */
+V.aide=()=>`<div class="pad" style="margin-top:16px"><h2>Aide au paiement</h2><p class="mu">Comment payer et activer ton achat, ton don ou ton partenariat.</p></div>
+ <div class="box"><h3>Les étapes</h3><p>1. Choisis ton billet, tes votes, ton soutien ou ton offre partenaire.</p><p>2. Paie avec Wave via le bouton. Pour les dons et partenariats, tu peux aussi payer par MTN Money.</p><p>3. Wave ou MTN t'envoie un reçu. Copie l'<b>ID de transaction</b>.</p><p>4. Reviens sur le site, colle l'ID dans la case prévue, puis envoie.</p><p>5. Après vérification par l'équipe, ton achat est activé. Retrouve-le dans « Mon espace ».</p></div>
+ <div class="box"><h3>Où trouver l'ID de transaction ?</h3><p class="mu">Sur le reçu que Wave t'envoie après le paiement (SMS ou historique de l'application Wave). Pour MTN Money, il se trouve dans le SMS de confirmation. Si tu ne le trouves pas, envoie-nous la capture de ton reçu sur WhatsApp.</p></div>
+ <div class="box"><h3>Un souci ?</h3><a class="btn" target="_blank" rel="noopener" href="${wa('Bonjour, j\'ai besoin d\'aide pour un paiement')}">WhatsApp</a><a class="btn o" href="tel:${C.tel}">Appeler</a></div>
+ <div class="box"><h3>Faire suivre ce guide</h3><p class="mu">Envoie ce guide à un client, un abonné ou un donateur.</p><button class="btn" onclick="guideShare()">Partager le guide</button></div>`;
+
 V.space=async()=>{
- if(!S.user)return `<div class="box" style="margin-top:20px"><h2>Mon espace votant</h2><p class="mu">Retrouve tes votes et tes billets avec ton e-mail et ton code à 4 chiffres.</p>
+ if(!S.user)return `<div class="box" style="margin-top:20px"><h2>Mon espace votant</h2><p class="mu">Retrouve tes votes, tes billets et tes soutiens avec ton e-mail et ton code à 4 chiffres.</p>
  <input id="em" type="email" placeholder="vous@exemple.com"><input id="c4" type="password" inputmode="numeric" maxlength="4" placeholder="Code à 4 chiffres"><button class="btn" onclick="login()">Entrer</button>
- <p class="mu">Première visite : ton espace est créé avec ce code. Retiens-le.</p></div>`;
+ <p class="mu">Première visite : ton espace est créé avec ce code. Retiens-le.</p><p class="mu">Tu es artiste ? <a class="lk" onclick="go('artspace')">Va dans l'espace artiste</a>.</p></div>`;
  S.user=await API.getUser(S.user.email)||S.user;
- const o=(await API.q('orders','email',S.user.email)).sort((a,b)=>(b.ts||0)-(a.ts||0)),st={ok:'Confirmé',attente:'En attente de vérification',refuse:'Refusé'};
- return `<div class="box" style="margin-top:20px"><h2>Mon espace</h2><p>${esc(S.user.email)}</p><p class="lab" style="color:var(--or2)">${S.user.credits||0} votes disponibles</p><button class="btn" onclick="go('packs')">Acheter des votes</button><button class="btn o" onclick="logout()">Déconnexion</button></div>
- <div class="pad"><h2>Mes achats</h2></div>${o.map(x=>`<div class="box"><b>${esc(x.label)}</b> · ${fmt(x.montant)}<p class="mu">${st[x.statut]||x.statut}</p>${x.code?`<p class="lab" style="color:var(--or2)">${esc(x.code)}</p><p class="mu">${esc(x.nom)}${x.used?' · billet déjà utilisé':''}</p><div class="qr" data-c="${esc(x.code)}"></div>`:''}</div>`).join('')||'<div class="box mu">Aucun achat pour le moment.</div>'}`};
+ const em=S.user.email,[o,dn,pt]=await Promise.all([API.q('orders','email',em),API.q('dons','email',em),API.q('partners','email',em)]),st={ok:'Confirmé',attente:'En attente de vérification',refuse:'Refusé'};
+ o.sort((a,b)=>(b.ts||0)-(a.ts||0));
+ return `<div class="box" style="margin-top:20px"><h2>Mon espace</h2><p>${esc(em)}</p><p class="lab" style="color:var(--or2)">${S.user.credits||0} votes disponibles</p><button class="btn" onclick="go('packs')">Acheter des votes</button><button class="btn o" onclick="logout()">Déconnexion</button></div>
+ <div class="pad"><h2>Mes achats</h2></div>${o.map(x=>`<div class="box"><b>${esc(x.label)}</b> · ${fmt(x.montant)}<p class="mu">${st[x.statut]||x.statut}</p>${x.code?`<p class="lab" style="color:var(--or2)">${esc(x.code)}</p><p class="mu">${esc(x.nom)}${x.used?' · billet déjà utilisé':''}</p><div class="qr" data-c="${esc(x.code)}"></div>`:''}</div>`).join('')||'<div class="box mu">Aucun achat pour le moment.</div>'}
+ ${dn.length||pt.length?`<div class="pad"><h2 style="margin-top:14px">Mes soutiens</h2></div>${dn.map(x=>`<div class="box"><b>Don</b> · ${fmt(x.montant)}<p class="mu">${st[x.statut]||x.statut}</p></div>`).join('')}${pt.map(x=>`<div class="box"><b>Partenaire ${esc(String(x.palier).toUpperCase())}</b> · ${fmt(x.montant)}<p class="mu">${st[x.statut]||x.statut}</p></div>`).join('')}`:''}
+ <div class="box"><button class="btn o" onclick="go('aide')">Aide au paiement</button></div>`};
 async function login(){const e=g('em').toLowerCase(),c=$('#c4').value;
- if(!/^\S+@\S+\.\S+$/.test(e)||!/^\d{4}$/.test(c))return toast('E-mail valide et code à 4 chiffres');
+ if(!mail(e)||!/^\d{4}$/.test(c))return toast('E-mail valide et code à 4 chiffres');
  let u=await API.getUser(e);if(!u){u={email:e,code:c,credits:0,free:''};await API.putUser(u)}else if(u.code!=c)return toast('Code incorrect');
  S.user=u;localStorage.setItem('la_me',e);go('space')}
 function logout(){S.user=null;localStorage.removeItem('la_me');go('home')}
 
+/* ============ CANDIDATURE ET ESPACE ARTISTE ============ */
 V.apply=p=>{POST=()=>spChange();return `<div class="box" style="margin-top:20px"><h2>${p=='prop'?'Proposer un artiste':'Candidater'}</h2>
- <input id="n" placeholder="Nom de l'artiste">
+ <input id="n" placeholder="Nom de l'artiste *">
  <select id="sp" onchange="spChange()">${C.sp.map(x=>`<option>${esc(x.s)}</option>`).join('')}</select>
  <select id="vsel" onchange="spChange(1)"></select><input id="vo" placeholder="Écris le nom du village" style="display:none">
  <select id="c">${C.cats.map(v=>`<option>${esc(v)}</option>`).join('')}</select>
  <textarea id="b" rows="3" placeholder="Qui est l'artiste, ce qu'il produit"></textarea>
  <input id="tel" type="tel" placeholder="Numéro de l'artiste (ex : 2250700000000)">
+ <span class="lbl">Les pages de l'artiste (colle le lien de chaque page)</span>
  <input id="tk" placeholder="Lien TikTok"><input id="fb" placeholder="Lien Facebook"><input id="ig" placeholder="Lien Instagram"><input id="yt" placeholder="Lien YouTube">
  <textarea id="vd" rows="3" placeholder="Liens de vidéos, un par ligne"></textarea>
  <span class="lbl">Photo de l'artiste</span><input id="phf" type="file" accept="image/*">
- ${p=='prop'?'<input id="par" placeholder="Ton nom (celui qui propose)">':''}
+ ${p=='prop'?'<input id="par" placeholder="Ton nom (celui qui propose)">':'<span class="lbl">Ton espace artiste : choisis un e-mail et un code pour gérer ton profil</span><input id="ae" type="email" placeholder="E-mail *"><input id="ac" type="password" inputmode="numeric" maxlength="4" placeholder="Code à 4 chiffres *">'}
  <button class="btn" onclick="apply()">Envoyer</button><p class="mu">Les organisateurs vérifient avant de publier.</p></div>`};
 function spChange(keep){const vs=(C.sp.find(x=>x.s==g('sp'))||{v:[]}).v;if(!keep)$('#vsel').innerHTML=vs.map(v=>`<option>${esc(v)}</option>`).join('')+'<option value="__o">Autre village (écrire)</option>';$('#vo').style.display=$('#vsel').value=='__o'?'block':'none'}
-async function apply(){const vil=g('vsel')=='__o'?g('vo'):g('vsel');if(!g('n')||!vil)return toast('Nom et village obligatoires');
+async function apply(){const prop=arg=='prop',vil=g('vsel')=='__o'?g('vo'):g('vsel');
+ if(!g('n')||!vil)return toast('Nom et village obligatoires');
+ if(!checkLinks())return;
+ const e=g('ae').toLowerCase(),c=$('#ac')?$('#ac').value:'';
+ if(!prop&&(!mail(e)||!/^\d{4}$/.test(c)))return toast('E-mail valide et code à 4 chiffres pour ton espace artiste');
  const photo=await readImg($('#phf').files[0],320,'jpg');
- await API.add('artists',{nom:g('n'),sp:g('sp'),village:vil,cat:g('c'),bio:g('b'),tel:g('tel'),tiktok:g('tk'),facebook:g('fb'),instagram:g('ig'),youtube:g('yt'),photo,videos:g('vd').split('\n').map(s=>s.trim()).filter(Boolean),votes:0,statut:'attente',premium:false,par:g('par')||'lui-même',ts:Date.now()});
- toast('Candidature envoyée. Les organisateurs vont la vérifier.');go('home')}
+ const id=await API.add('artists',{nom:g('n'),sp:g('sp'),village:vil,cat:g('c'),bio:g('b'),tel:g('tel'),tiktok:g('tk'),facebook:g('fb'),instagram:g('ig'),youtube:g('yt'),photo,videos:g('vd').split('\n').map(s=>s.trim()).filter(Boolean),votes:0,statut:'attente',premium:false,par:prop?g('par'):'lui-même',ts:Date.now()});
+ if(!prop){await API.add('acces',{aid:id,email:e,code:c});S.artist=id;localStorage.setItem('la_art',JSON.stringify({id,code:c}));toast('Candidature envoyée ! Voici ton espace artiste.');go('artspace')}
+ else{toast('Proposition envoyée. Les organisateurs vont la vérifier.');go('home')}}
+
+V.artspace=async()=>{
+ if(!S.artist)return `<div class="box" style="margin-top:20px"><h2>Espace artiste</h2><p class="mu">Connecte-toi avec l'e-mail et le code choisis lors de ta candidature.</p>
+ <input id="ae" type="email" placeholder="E-mail"><input id="ac" type="password" inputmode="numeric" maxlength="4" placeholder="Code à 4 chiffres"><button class="btn" onclick="artLogin()">Entrer</button>
+ <p class="mu">Pas encore candidat ? <a class="lk" onclick="go('apply')">Candidate-toi</a>.</p></div>`;
+ const a=await API.get('artists',S.artist);if(!a){S.artist=null;localStorage.removeItem('la_art');return V.artspace()}
+ const nets=[['tiktok','TikTok'],['facebook','Facebook'],['instagram','Instagram'],['youtube','YouTube']],p=pct(a);
+ return `<div class="box" style="margin-top:20px;text-align:center"><div style="max-width:160px;margin:auto">${ph(a)}</div><h2 style="margin-top:10px">${esc(a.nom)}</h2><p class="mu">${esc(a.village)} · ${esc(a.cat)}</p>
+ <span class="chip">${a.statut=='ok'?'Publié':'En attente de vérification'}</span>${a.premium?'<span class="chip">★ Vérifié</span>':''}
+ <p class="lab" style="color:var(--or2);font-size:18px;margin-top:8px">${a.votes||0} votes</p></div>
+ <div class="box"><h3>Mon profil : ${p} %</h3><div class="bar"><i style="width:${p}%"></i></div><p class="mu">Plus ton profil est complet, plus les électeurs te découvrent.</p></div>
+ <div class="box"><h3>Mes plateformes</h3>${nets.map(([k,t])=>`<p>${a[k]?'✓':'○'} ${t} <span class="mu">${a[k]?'lié':'non lié'}</span></p>`).join('')}<button class="btn" onclick="go('artedit')">Modifier mon profil</button></div>
+ <div class="box"><button class="btn" onclick="go('artist','${a.id}')">Voir ma fiche</button><button class="btn o" onclick="share('${a.id}')">Partager ma fiche</button><button class="btn o" onclick="go('premium')">Profil premium</button><button class="btn o" onclick="artLogout()">Déconnexion</button></div>`};
+async function artLogin(){const e=g('ae').toLowerCase(),c=$('#ac').value;
+ const r=(await API.q('acces','email',e)).find(x=>x.code==c);if(!r)return toast('E-mail ou code incorrect');
+ S.artist=r.aid;localStorage.setItem('la_art',JSON.stringify({id:r.aid,code:c}));go('artspace')}
+function artLogout(){S.artist=null;localStorage.removeItem('la_art');go('home')}
+V.artedit=async()=>{if(!S.artist){setTimeout(()=>go('artspace'),0);return''}const a=await API.get('artists',S.artist);if(!a)return'';
+ return `<div class="box" style="margin-top:20px"><h2>Mon profil</h2>
+ <textarea id="b" rows="4" placeholder="Qui es-tu, ce que tu produis">${esc(a.bio)}</textarea>
+ <input id="tel" type="tel" placeholder="Ton numéro" value="${esc(a.tel)}">
+ <span class="lbl">Lie tes pages : colle le lien de chaque page</span>
+ <input id="tk" placeholder="Lien TikTok" value="${esc(a.tiktok)}"><input id="fb" placeholder="Lien Facebook" value="${esc(a.facebook)}"><input id="ig" placeholder="Lien Instagram" value="${esc(a.instagram)}"><input id="yt" placeholder="Lien YouTube" value="${esc(a.youtube)}">
+ <textarea id="vd" rows="3" placeholder="Liens de tes vidéos, un par ligne">${esc((a.videos||[]).join('\n'))}</textarea>
+ <span class="lbl">Changer la photo</span><input id="phf" type="file" accept="image/*">
+ <button class="btn" onclick="saveArt()">Enregistrer</button><button class="btn o" onclick="go('artspace')">Annuler</button></div>`};
+async function saveArt(){if(!checkLinks())return;
+ const p={bio:g('b'),tel:g('tel'),tiktok:g('tk'),facebook:g('fb'),instagram:g('ig'),youtube:g('yt'),videos:g('vd').split('\n').map(s=>s.trim()).filter(Boolean)};
+ const f=$('#phf').files[0];if(f)p.photo=await readImg(f,320,'jpg');
+ await API.upd('artists',S.artist,p);await API.load(true);toast('Profil mis à jour');go('artspace')}
 
 V.villages=()=>`<div class="pad" style="margin-top:16px"><h2>Les villages Akyé</h2><p class="mu">Chaque village a un représentant officiel.</p></div>`+C.sp.map(x=>`<div class="box"><p class="lab" style="color:var(--mu);font-size:11px">Département d'${esc(x.d)}</p><h3>${esc(x.s)}</h3>${x.v.map(v=>{const r=C.reps[v]||{};const n=S.artists.filter(a=>a.statut=='ok'&&a.village==v).length;return `<p style="border-top:1px solid #1d3b2f;padding-top:6px"><b>${esc(v)}</b> <span class="mu">· ${n} artiste${n>1?'s':''}</span><br><span class="mu">Représentant : ${esc(r.rep||'À désigner')}</span> ${r.tel?`<a class="chip" href="tel:${esc(r.tel)}">Appeler</a>`:''}</p>`}).join('')}</div>`).join('');
 V.results=()=>{const ok=S.artists.filter(a=>a.statut=='ok'),vil={};ok.forEach(a=>vil[a.village]=(vil[a.village]||0)+(a.votes||0));
@@ -299,7 +355,7 @@ V.support=()=>`<div class="pad" style="margin-top:16px"><h2>Soutenir LA MÉ AWAR
  <div class="box"><h3>Partenaires</h3><p class="mu">Associe l'image de ton entreprise à la cérémonie.</p><button class="btn" onclick="go('partners')">Voir les offres</button></div>
  <div class="box"><h3>Parrains et donateurs</h3><p class="mu">Soutiens le mouvement avec le montant de ton choix parmi nos paliers.</p><button class="btn" onclick="go('dons')">Devenir parrain</button></div>
  <div class="box"><h3>Profil artiste premium</h3><p class="mu">Badge « Vérifié » et mise en avant de ton profil : ${fmt(C.premiumPrix)}.</p><button class="btn" onclick="go('premium')">Passer en premium</button></div>
- <div class="box"><button class="btn o" onclick="shareSite()">Partager le site</button></div>`;
+ <div class="box"><h3>Besoin d'aide ?</h3><p class="mu">Comment payer et donner ton ID de transaction.</p><button class="btn o" onclick="go('aide')">Aide au paiement</button><button class="btn o" onclick="shareSite()">Partager le site</button></div>`;
 V.partners=()=>{const pa=[...S.partners].sort((a,b)=>b.montant-a.montant);
  return `<div class="pad" style="margin-top:16px"><h2>Devenir partenaire</h2></div>
  <div class="trk" id="pc">${C.partenaires.map(t=>`<div class="tk ${t.cls}"><div class="tk-h"><span>Partenaire</span><span>LA MÉ AWARD</span></div><h3>${t.nom}</h3><div class="tk-p">${t.prix.toLocaleString('fr-FR')}<small>FCFA</small></div><div class="sep"></div><ul>${t.av.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="btn" onclick="go('pform','${t.id}')">Choisir</button></div>`).join('')}</div>
@@ -308,22 +364,22 @@ V.pform=id=>{const t=C.partenaires.find(x=>x.id==id);CUR={i:id,amt:()=>t.prix};P
  return `<div class="pad" style="margin-top:16px"><h2>Partenaire ${t.nom}</h2><p class="lab" style="color:var(--or2)">${fmt(t.prix)}</p></div>
  <div class="box"><h3>Vos informations</h3>
  <input id="ps" placeholder="Nom de la société *"><div class="two"><input id="pn" placeholder="Nom *"><input id="pp" placeholder="Prénom *"></div>
- <input id="pf" placeholder="Fonction *"><input id="pt" type="tel" placeholder="Numéro de téléphone *"><input id="pe" type="email" placeholder="E-mail"><input id="pa" placeholder="Adresse *">
+ <input id="pf" placeholder="Fonction *"><input id="pt" type="tel" placeholder="Numéro de téléphone *"><input id="pe" type="email" placeholder="E-mail *"><input id="pa" placeholder="Adresse *">
  <span class="lbl">Logo de la société *</span><input id="plg" type="file" accept="image/*"></div>
  ${payHtml(true)}<div class="pad"><button class="btn" onclick="sendP()">Envoyer ma demande</button></div>`};
 async function sendP(){const t=C.partenaires.find(x=>x.id==CUR.i);
- if(!['ps','pn','pp','pf','pt','pa'].every(k=>g(k)))return toast('Remplis tous les champs avec une étoile');
+ if(!['ps','pn','pp','pf','pt','pa'].every(k=>g(k))||!mail(g('pe')))return toast('Remplis tous les champs avec une étoile');
  if(g('rf').length<6)return toast("Entre l'ID de transaction");
  const logo=await readImg($('#plg').files[0],300,'png');if(!logo)return toast('Ajoute le logo de la société');
  if(await API.refUsed(g('rf')))return toast('Cet ID de transaction a déjà été utilisé');
- await API.add('partners',{societe:g('ps'),nom:g('pn'),prenom:g('pp'),fonction:g('pf'),tel:g('pt'),email:g('pe'),adresse:g('pa'),palier:t.id,montant:t.prix,moyen:g('mo')||'Wave',ref:g('rf'),logo,statut:'attente',ts:Date.now()});
+ await API.add('partners',{societe:g('ps'),nom:g('pn'),prenom:g('pp'),fonction:g('pf'),tel:g('pt'),email:g('pe').toLowerCase(),adresse:g('pa'),palier:t.id,montant:t.prix,moyen:g('mo')||'Wave',ref:g('rf'),logo,statut:'attente',ts:Date.now()});
  toast('Merci ! Ton paiement est en cours de vérification.');go('support')}
 
 V.dons=()=>{CUR={amt:()=>damt()};POST=()=>dchg();
  const w=S.dons.filter(d=>d.affiche);
  return `<div class="pad" style="margin-top:16px"><h2>Parrains et donateurs</h2><p class="mu">Ton soutien aide à organiser la cérémonie et à honorer la culture Akyé.</p></div>
  <div class="box"><h3>Tes informations</h3><div class="two"><input id="dn" placeholder="Nom *"><input id="dp" placeholder="Prénom *"></div>
- <input id="df" placeholder="Fonction"><input id="dt" type="tel" placeholder="Numéro de téléphone *"><input id="de" type="email" placeholder="E-mail"><input id="da" placeholder="Adresse *">
+ <input id="df" placeholder="Fonction"><input id="dt" type="tel" placeholder="Numéro de téléphone *"><input id="de" type="email" placeholder="E-mail *"><input id="da" placeholder="Adresse *">
  <span class="lbl">Montant du soutien</span><select id="dm" onchange="dchg()">${C.dons.map(x=>`<option value="${x}"${x==5000?' selected':''}>${fmt(x)}</option>`).join('')}</select>
  <select id="dv"><option value="">Parrainer un village (facultatif)</option>${allV().map(v=>`<option>${esc(v)}</option>`).join('')}</select>
  <textarea id="dmsg" rows="2" placeholder="Un message (facultatif)"></textarea>
@@ -334,22 +390,23 @@ V.dons=()=>{CUR={amt:()=>damt()};POST=()=>dchg();
 const damt=()=>Number(g('dm'))||0;
 function dchg(){moy(damt())}
 async function sendD(){const m=damt();
- if(!['dn','dp','dt','da'].every(k=>g(k)))return toast('Remplis tous les champs avec une étoile');
+ if(!['dn','dp','dt','da'].every(k=>g(k))||!mail(g('de')))return toast('Remplis tous les champs avec une étoile');
  if(g('rf').length<6)return toast("Entre l'ID de transaction");
  if(await API.refUsed(g('rf')))return toast('Cet ID de transaction a déjà été utilisé');
- await API.add('dons',{nom:g('dn'),prenom:g('dp'),fonction:g('df'),tel:g('dt'),email:g('de'),adresse:g('da'),montant:m,village:g('dv'),message:g('dmsg'),affiche:$('#dc').checked,moyen:g('mo')||'Wave',ref:g('rf'),statut:'attente',ts:Date.now()});
+ await API.add('dons',{nom:g('dn'),prenom:g('dp'),fonction:g('df'),tel:g('dt'),email:g('de').toLowerCase(),adresse:g('da'),montant:m,village:g('dv'),message:g('dmsg'),affiche:$('#dc').checked,moyen:g('mo')||'Wave',ref:g('rf'),statut:'attente',ts:Date.now()});
  toast('Merci pour ton soutien ! Vérification en cours.');go('support')}
 
-V.premium=()=>{if(!S.user){toast('Crée ton espace pour continuer');setTimeout(()=>go('space'),0);return''}
- CUR={amt:()=>C.premiumPrix};POST=()=>moy(C.premiumPrix);
+V.premium=()=>{CUR={amt:()=>C.premiumPrix};POST=()=>moy(C.premiumPrix);
  return `<div class="pad" style="margin-top:16px"><h2>Profil artiste premium</h2><p class="lab" style="color:var(--or2)">${fmt(C.premiumPrix)}</p></div>
  <div class="box"><p>Badge « Vérifié » et profil mis en avant sur l'accueil et dans la liste des artistes.</p><p class="mu">Le premium ne donne aucun vote : il donne de la visibilité.</p>
- <select id="pa_">${S.artists.filter(a=>a.statut=='ok').map(a=>`<option value="${a.id}">${esc(a.nom)} · ${esc(a.village)}</option>`).join('')||'<option value="">Aucun artiste publié</option>'}</select></div>
+ <select id="pa_">${S.artists.filter(a=>a.statut=='ok').map(a=>`<option value="${a.id}"${a.id==S.artist?' selected':''}>${esc(a.nom)} · ${esc(a.village)}</option>`).join('')||'<option value="">Aucun artiste publié</option>'}</select>
+ ${S.user?'':'<input id="pm" type="email" placeholder="Ton e-mail *">'}</div>
  ${payHtml(false)}<div class="pad"><button class="btn" onclick="sendPr()">J'ai payé</button></div>`};
 async function sendPr(){const id=g('pa_'),a=S.artists.find(x=>x.id==id);if(!a)return toast('Choisis un artiste');
+ const em=S.user?S.user.email:g('pm').toLowerCase();if(!mail(em))return toast('Entre ton e-mail');
  if(g('rf').length<6)return toast("Entre l'ID de transaction");if(await API.refUsed(g('rf')))return toast('Cet ID de transaction a déjà été utilisé');
- await API.add('orders',{email:S.user.email,type:'premium',item:id,montant:C.premiumPrix,label:'Profil premium : '+a.nom,nom:a.nom,moyen:'Wave',ref:g('rf'),statut:'attente',code:'',used:false,ts:Date.now()});
- toast('Paiement envoyé. Vérification en cours.');go('space')}
+ await API.add('orders',{email:em,type:'premium',item:id,montant:C.premiumPrix,label:'Profil premium : '+a.nom,nom:a.nom,moyen:'Wave',ref:g('rf'),statut:'attente',code:'',used:false,ts:Date.now()});
+ toast('Paiement envoyé. Vérification en cours.');go(S.artist?'artspace':'home')}
 
 /* ============ ORGANISATEUR ============ */
 V.admin=async()=>{if(!adminOk){const p=prompt('Code organisateur');if(p!==C.admin){setTimeout(()=>go('home'),0);return''}adminOk=true}
@@ -384,7 +441,7 @@ async function useT(id){await API.upd('orders',id,{used:true});chk()}
 /* ============ MOTEUR ============ */
 async function render(){
  if(!OK){$('#app').innerHTML='<div class="box" style="margin-top:20px"><h2>Connexion impossible</h2><p class="mu">Vérifie ton internet puis recharge la page.</p></div>';return}
- if(['home','artists','artist','results','villages','partners','dons','premium','admin'].includes(view))await API.load(view=='admin');
+ if(['home','artists','artist','results','villages','partners','dons','premium','artspace','admin'].includes(view))await API.load(view=='admin');
  const h=await V[view](arg);$('#app').innerHTML=h;
  $('#nav').innerHTML=[['home','Accueil'],['artists','Artistes'],['pass','Billets'],['support','Soutenir'],['space','Mon espace']].map(([k,t])=>`<a class="${view==k?'on':''}" onclick="go('${k}')"><svg viewBox="0 0 24 24"><path d="${IC[k]}"/></svg>${t}</a>`).join('');
  ['tk','fv','pt'].forEach(dots);tick();if(view=='artists')list();if(POST)POST();
@@ -392,5 +449,8 @@ async function render(){
 function go(v,a){view=v;arg=a;POST=null;render();scrollTo(0,0)}
 (async()=>{
  $('#hp').href='tel:'+C.tel;$('#hm').href='mailto:'+C.emails[0];
- const e=localStorage.getItem('la_me');if(e&&OK){try{S.user=await API.getUser(e)}catch(x){}}render()})();
+ const e=localStorage.getItem('la_me');if(e&&OK){try{S.user=await API.getUser(e)}catch(x){}}
+ try{const r=JSON.parse(localStorage.getItem('la_art')||'null');if(r&&OK){const x=await API.q('acces','aid',r.id);if(x.some(y=>y.code==r.code))S.artist=r.id}}catch(x){}
+ const h=location.hash;if(h.startsWith('#a-')){view='artist';arg=h.slice(3)}else if(h=='#aide')view='aide';
+ render()})();
 </script></body></html>
